@@ -43,17 +43,14 @@
     update();
   }
 
-  /* ---------- نص حركي: السرعة تتأثر بسرعة التمرير واتجاهه ---------- */
+  /* ---------- نص حركي متصل بسرعة ثابتة ودورة سلسة ---------- */
   function initKinetic() {
     const root = $('#kin');
     if (!root || reduced) return;
     const rows = $$('.kin-row', root).map(el => ({
-      el,
       track: $('.kin-track', el),
       group: $('.kg', el),
-      dir: Number(el.dataset.dir) || -1,
-      w: 0,
-      x: 0
+      w: 0
     }));
     if (!rows.length) return;
 
@@ -63,45 +60,20 @@
         row.track.querySelectorAll('.kg.clone').forEach(c => c.remove());
         row.w = first.getBoundingClientRect().width;
         if (!row.w) return;
-        const copies = Math.ceil((innerWidth * 2) / row.w) + 1;
+        const copies = Math.ceil(innerWidth / row.w) + 1;
         for (let i = 0; i < copies; i++) {
           const c = first.cloneNode(true);
           c.classList.add('clone');
           row.track.appendChild(c);
         }
-        if (row.dir > 0 && row.x === 0) row.x = -row.w;
+        row.track.style.setProperty('--kin-distance', `${row.w}px`);
+        row.track.style.setProperty('--kin-duration', `${Math.max(14, row.w / 48).toFixed(2)}s`);
       });
     };
     measure();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
     let resizeTimer = 0;
     addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(measure, 150); });
-
-    let visible = false, raf = 0, last = 0, lastY = scrollY, vel = 0;
-    const loop = t => {
-      raf = 0;
-      if (!visible || document.hidden) return;
-      const dt = Math.min(48, t - (last || t));
-      last = t;
-      const dy = scrollY - lastY;
-      lastY = scrollY;
-      vel += (clamp(dy, -80, 80) - vel) * .12;
-      rows.forEach(row => {
-        if (!row.w) return;
-        const speed = 0.055 + Math.abs(vel) * 0.045;
-        const sign = vel < -0.4 ? -row.dir : row.dir;
-        row.x += sign * speed * dt;
-        row.x = (((row.x % row.w) + row.w) % row.w) - row.w;
-        row.track.style.transform = `translate3d(${row.x.toFixed(2)}px,0,0)`;
-      });
-      raf = requestAnimationFrame(loop);
-    };
-    const start = () => { if (visible && !raf && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } };
-    new IntersectionObserver(entries => {
-      visible = entries.some(e => e.isIntersecting);
-      if (visible) start();
-    }, { rootMargin: '120px' }).observe(root);
-    document.addEventListener('visibilitychange', start);
   }
 
   /* ---------- توهج يتبع المؤشر في كل الموقع ---------- */
@@ -140,8 +112,8 @@
       const p=clamp((vh*.85-r.top)/(r.height+vh*.35),0,1);
       const n=Math.round(p*sc.length);
       sc.forEach((s,i)=>s.classList.toggle('on',i<n));
-      const hr=how.getBoundingClientRect();
-      how.querySelector('.steps').style.setProperty('--step-progress',String(clamp((vh*.82-hr.top)/(hr.height*.72),0,1)));
+      const steps=how&&how.querySelector('.steps');
+      if(steps){const hr=how.getBoundingClientRect();steps.style.setProperty('--step-progress',String(clamp((vh*.82-hr.top)/(hr.height*.72),0,1)));}
       if(!reduced)pars.forEach(el=>{const pr=el.parentElement.getBoundingClientRect();const c=pr.top+pr.height/2-vh/2;el.style.transform=`translate3d(0,${(c*Number(el.dataset.par)).toFixed(1)}px,0)`});
     };
     addEventListener('scroll',()=>{if(!tick){tick=true;requestAnimationFrame(upd)}},{passive:true});

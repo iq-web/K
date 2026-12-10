@@ -16,8 +16,11 @@ const normAr=s=>String(s||'').toLowerCase().replace(/[\u064B-\u065F]/g,'').repla
 const normPhone=s=>String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'');
 const validPhone=p=>/^07\d{9}$/.test(p);
 const validName=n=>String(n||'').trim().length>=2;
-const intlWa=()=>{const n=normPhone(CONFIG.contact.whatsapp);return n.startsWith('07')?'964'+n.slice(1):n};
-const waLink=text=>`https://wa.me/${intlWa()}${text?`?text=${encodeURIComponent(text)}`:''}`;
+const intlWa=phone=>{const n=normPhone(phone||CONFIG.contact.whatsapp);return n.startsWith('07')?'964'+n.slice(1):n};
+const waLink=(text,phone)=>`https://wa.me/${intlWa(phone)}${text?`?text=${encodeURIComponent(text)}`:''}`;
+const contactNumbers=()=>[...new Set([CONFIG.contact.whatsapp,CONFIG.contact.whatsapp2,CONFIG.contact.whatsapp3].filter(Boolean))];
+const displayPhone=phone=>{const n=normPhone(phone);return n.startsWith('0')?`+964 ${n.slice(1,4)} ${n.slice(4,7)} ${n.slice(7)}`:phone};
+const contactChoices=(name,selected)=>`<fieldset class="contact-choice"><legend>اختار رقم التواصل — تاج عدن</legend>${contactNumbers().map((phone,index)=>`<label><input type="radio" name="${esc(name)}" value="${esc(phone)}" ${phone===(selected||CONFIG.contact.whatsapp)?'checked':''}><span>واتساب ${index+1}</span><b class="num">${esc(displayPhone(phone))}</b></label>`).join('')}</fieldset>`;
 
 /* ---------- أيقونات الفئات ---------- */
 const IC={
@@ -186,12 +189,13 @@ function renderCart(){
       <p class="lead">أدخل بياناتك ليصلنا طلبك مرتبًا عبر واتساب.</p>
       <label><span>الاسم</span><input id="coName" autocomplete="name" maxlength="50" value="${esc(co.name)}" aria-describedby="coHn"><small class="hint" id="coHn">حرفان على الأقل.</small></label>
       <label><span>رقم الهاتف</span><input id="coPhone" dir="ltr" inputmode="numeric" autocomplete="tel" maxlength="16" placeholder="07XXXXXXXXX" value="${esc(co.phone)}" aria-describedby="coHp"><small class="hint" id="coHp">رقم عراقي من 11 رقمًا يبدأ بـ 07.</small></label>
+      ${contactChoices('coWhatsApp',co.whatsapp)}
       <div class="sum total"><span>إجمالي القطع</span><b class="num">${n}</b></div></div>`;
     foot.innerHTML=`<button class="btn btn-primary" type="button" data-act="send">إرسال الطلب عبر واتساب</button>
       <div class="center"><button class="linkbtn" type="button" data-act="back">رجوع للسلة</button></div>`;
   }
 }
-const co={name:'',phone:''};
+const co={name:'',phone:'',whatsapp:CONFIG.contact.whatsapp};
 function buildOrder(name,phone){
   const ref='TA-'+new Date().toISOString().slice(2,10).replaceAll('-','')+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
   const lines=Object.keys(cart).map((id,i)=>{const p=byId(id),q=cart[id];return `${i+1}) ${p.name} × ${q}`});
@@ -324,7 +328,8 @@ document.addEventListener('click',e=>{
         if(!validPhone(ph))p.setAttribute('aria-invalid','true');
         (!validName(co.name)?n:p).focus();return;
       }
-      window.open(waLink(buildOrder(co.name.trim(),ph)),'_blank','noopener');
+      const recipient=$('input[name="coWhatsApp"]:checked')?.value||CONFIG.contact.whatsapp;
+      window.open(waLink(buildOrder(co.name.trim(),ph),recipient),'_blank','noopener');
       window.dispatchEvent(new Event('taj-order-sent'));
       toast('تم تجهيز طلبك. أكمل الإرسال من واتساب.');
       break;
@@ -342,7 +347,10 @@ document.addEventListener('input',e=>{
   else if(t.id==='coPhone'){co.phone=t.value;t.removeAttribute('aria-invalid')}
   else if(t.id==='cfName'||t.id==='cfPhone')t.removeAttribute('aria-invalid');
 });
-document.addEventListener('change',e=>{if(e.target.id==='sort'){state.sort=e.target.value;renderProducts()}});
+document.addEventListener('change',e=>{
+  if(e.target.id==='sort'){state.sort=e.target.value;renderProducts()}
+  else if(e.target.name==='coWhatsApp')co.whatsapp=e.target.value;
+});
 document.addEventListener('focusout',e=>{
   const t=e.target;
   if((t.id==='coName'||t.id==='cfName')&&t.value&&!validName(t.value))t.setAttribute('aria-invalid','true');
@@ -356,7 +364,8 @@ $('#contactForm').addEventListener('submit',e=>{
   if(!validPhone(ph)){p.setAttribute('aria-invalid','true');bad=bad||p}
   if(bad){bad.focus();return}
   const txt=['تاج عدن','────────','رسالة جديدة','',`الاسم: ${n.value.trim()}`,`الهاتف: ${ph}`,m.value.trim()?`الرسالة: ${m.value.trim()}`:''].filter(Boolean).join('\n');
-  window.open(waLink(txt),'_blank','noopener');
+  const recipient=new FormData(e.currentTarget).get('cfWhatsApp');
+  window.open(waLink(txt,recipient),'_blank','noopener');
   window.dispatchEvent(new Event('taj-order-sent'));
   toast('تم تجهيز رسالتك. أكمل الإرسال من واتساب.');
 });
@@ -364,10 +373,11 @@ $('#contactForm').addEventListener('submit',e=>{
 /* ---------- تعبئة ثابتة ---------- */
 function fillStatic(){
   $('#waFloat').href=waLink('مرحبًا، أريد الاستفسار عن معدات من تاج عدن.');
-  $('#ctWa').textContent=CONFIG.contact.whatsapp;
-  $('#ctLinks').innerHTML=`<a class="btn btn-primary" href="${esc(waLink('مرحبًا، أريد الاستفسار عن تجهيزات تاج عدن.'))}" target="_blank" rel="noreferrer noopener">تواصل عبر واتساب</a>`;
+  $('#ctWa').textContent=contactNumbers().map(displayPhone).join(' · ');
+  $('#ctLinks').innerHTML=`<div class="contact-numbers">${contactNumbers().map((phone,index)=>`<div class="contact-number"><b class="num">${esc(displayPhone(phone))}</b><a class="btn btn-primary" href="${esc(waLink('مرحبًا، أريد الاستفسار عن تجهيزات تاج عدن.',phone))}" target="_blank" rel="noreferrer noopener">واتساب ${index+1}</a><a class="mini" href="tel:${esc(normPhone(phone))}">اتصال هاتفي</a></div>`).join('')}</div>`;
+  $('#cfWhatsAppChoices').innerHTML=contactChoices('cfWhatsApp',CONFIG.contact.whatsapp);
   $('#copyYear').textContent=CONFIG.brand.year;
-  $('#credit').innerHTML=`Designed &amp; developed by ${esc(CONFIG.brand.developer)} · <a href="tel:${esc(CONFIG.brand.developerPhone)}" dir="ltr">${esc(CONFIG.brand.developerPhone)}</a>`;
+  $('#credit').textContent=`Designed & developed by ${CONFIG.brand.developer}`;
   const highlights=["تجهيز المطاعم","معدات الكوفي","معدات المطابخ","التبريد والعرض"];
   const items=highlights.map((label,index)=>`<span>${label}</span>`).join('');
   $('#mqTrack').innerHTML=`<div class="mq-group">${items}</div><div class="mq-group" aria-hidden="true">${items}</div>`;
@@ -590,7 +600,12 @@ fillStatic();
 renderTabs();renderCatalog();renderOffers();renderProducts();renderCart();
 initReveal();initSlider();initTheme();
 tickCd();setInterval(tickCd,1000);
-window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();renderCatalog();renderOffers();renderProducts();renderCart();fillStatic();},filter:(cat,sub='')=>{state.cat=cat||'all';state.sub=sub;state.q='';renderProducts();},removeFromCart:id=>{delete cart[id];saveCart();renderCart();}};
+window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();renderCatalog();renderOffers();renderProducts();renderCart();fillStatic();},filter:(cat,sub='')=>{state.cat=cat||'all';state.sub=sub;state.q='';renderProducts();},removeFromCart:id=>{delete cart[id];saveCart();renderCart();},
+  quickView:(id,trigger)=>openQV(id,trigger),
+  openCart:trigger=>{view='list';renderCart();openLayer($('#cart'),trigger)},
+  waLink:(text,phone)=>waLink(text,phone),
+  catOf:id=>catOf(id),
+  art:p=>art(p)};
 
 
 })();
@@ -624,6 +639,8 @@ window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();
   let offers = [];
   let settings = {
     whatsapp: model.config.contact.whatsapp,
+    whatsapp2: model.config.contact.whatsapp2,
+    whatsapp3: model.config.contact.whatsapp3,
     address: 'الكرادة — شارع النضال — مصرف الموصل',
     hours: 'يوميًا، بالتنسيق عبر الهاتف',
     theme: localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
@@ -1185,6 +1202,8 @@ window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();
         <button type="button" class="btn btn-ghost" data-admin-action="create-category">إضافة الفئة</button>
       </section>
       <label>رقم واتساب<input name="whatsapp" dir="ltr" value="${esc(settings.whatsapp)}"></label>
+      <label>رقم واتساب الثاني<input name="whatsapp2" dir="ltr" value="${esc(settings.whatsapp2||model.config.contact.whatsapp2)}"></label>
+      <label>رقم واتساب الثالث<input name="whatsapp3" dir="ltr" value="${esc(settings.whatsapp3||model.config.contact.whatsapp3)}"></label>
       <label>العنوان<input name="address" value="${esc(settings.address)}"></label>
       <label>ساعات العمل<input name="hours" value="${esc(settings.hours)}"></label>
       <div class="wide"><h3>قالب الموقع</h3><div class="theme-options">
@@ -1300,6 +1319,8 @@ window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();
 
   function updateContact() {
     model.config.contact.whatsapp = settings.whatsapp;
+    model.config.contact.whatsapp2 = settings.whatsapp2||model.config.contact.whatsapp2;
+    model.config.contact.whatsapp3 = settings.whatsapp3||model.config.contact.whatsapp3;
     model.refresh();
   }
 
@@ -1528,9 +1549,16 @@ window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();
         showError(new Error('توجد فئات تحمل الاسم نفسه. اجعل أسماء الفئات مختلفة.'));
         return;
       }
+      const whatsapp = String(data.get('whatsapp')||'').trim();
+      const whatsapp2 = String(data.get('whatsapp2')||'').trim();
+      const whatsapp3 = String(data.get('whatsapp3')||'').trim();
+      if (![whatsapp,whatsapp2,whatsapp3].every(phone => /^07\d{9}$/.test(phone))) {
+        showError(new Error('أدخل أرقام واتساب عراقية صحيحة، كل رقم من 11 رقمًا ويبدأ بـ 07.'));
+        return;
+      }
       categoryEdits.forEach((edited,index) => Object.assign(categories[index],edited));
       syncCategories();
-      settings = {...settings,whatsapp:String(data.get('whatsapp')||'').trim(),address:String(data.get('address')||'').trim(),hours:String(data.get('hours')||'').trim()};
+      settings = {...settings,whatsapp,whatsapp2,whatsapp3,address:String(data.get('address')||'').trim(),hours:String(data.get('hours')||'').trim()};
       updateContact();
       await saveState();
       renderAdminTab();
@@ -1598,8 +1626,10 @@ window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();
       offers = saved.offers || [];
       settings = {...settings,...(saved.settings||{})};
       /* Migrate the old contact/theme state so legacy local data cannot bring back removed accounts. */
-      if (!settings.whatsapp || settings.whatsapp === '07779836432' || settings.whatsapp === '9647779836432') settings.whatsapp = '07740100034';
-      if (!settings.address || settings.address === 'العراق') settings.address = 'الكرادة — شارع النضال — مصرف الموصل';
+      if (!settings.whatsapp || ['07779836432','9647779836432','07740100034','07711117619'].includes(settings.whatsapp)) settings.whatsapp = model.config.contact.whatsapp;
+      if (!settings.whatsapp2 || ['07740100034','07811117619'].includes(settings.whatsapp2)) settings.whatsapp2 = model.config.contact.whatsapp2;
+      if (!settings.whatsapp3) settings.whatsapp3 = model.config.contact.whatsapp3;
+      if (!settings.address || settings.address === 'العراق' || settings.address.includes('الكرادة') || settings.address === 'الوزيرية — قرب الفلكة') settings.address = 'الكرادة — شارع النضال — مصرف الموصل';
       delete settings.telegram;
       delete settings.instagram;
       settings.theme = storedTheme();
@@ -1620,7 +1650,7 @@ window.TajAden={products:P,categories:C,config:CONFIG,refresh:()=>{renderTabs();
 
   window.addEventListener('taj-order-sent',() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const colors=['#7CC4F8','#B5E0FF','#FFFFFF','#3FA0E6'];
+    const colors=['#7CC4F8','#B5E0FF','#FFFFFF','#1C75BF'];
     for(let index=0;index<26;index++){
       const piece=document.createElement('i');
       piece.className='confetti-piece';
